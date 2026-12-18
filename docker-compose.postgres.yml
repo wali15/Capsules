@@ -1,0 +1,31 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: capsules-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: capsules
+      POSTGRES_PASSWORD: capsules_dev_password
+      POSTGRES_DB: capsules
+    ports:
+      - "5432:5432"
+    volumes:
+      - capsules_pg_data:/var/lib/postgresql/data
+
+  minio:
+    image: minio/minio:latest
+    container_name: capsules-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: capsules_minio
+      MINIO_ROOT_PASSWORD: capsules_minio_password
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - capsules_minio_data:/data
+
+volumes:
+  capsules_pg_data:
+  capsules_minio_data:
