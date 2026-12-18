@@ -41,10 +41,10 @@ export async function ensureDbReady(): Promise<void> {
         await client.execute("PRAGMA foreign_keys = ON");
       }
       try {
-        await client.execute("SELECT 1 FROM users LIMIT 1");
+        await client.execute("SELECT role, totp_enabled FROM users LIMIT 1");
         return;
       } catch {
-        // Table does not exist yet; initialize schema below.
+        // Table or new columns do not exist yet; initialize/migrate schema below.
       }
       const pragmaPrefix = url.startsWith("file:")
         ? "PRAGMA busy_timeout = 5000;\nPRAGMA foreign_keys = ON;\n"
@@ -185,6 +185,18 @@ export async function ensureDbReady(): Promise<void> {
       await client
         .execute("ALTER TABLE database_connections ADD COLUMN encrypted_uri TEXT NOT NULL DEFAULT ''")
         .catch(() => {});
+      const userCols = [
+        "ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user'",
+        "ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'active'",
+        "ALTER TABLE users ADD COLUMN totp_secret_enc TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE users ADD COLUMN totp_enabled INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE users ADD COLUMN recovery_codes_json TEXT NOT NULL DEFAULT '[]'",
+        "ALTER TABLE users ADD COLUMN invite_token_hash TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE users ADD COLUMN invite_expires_at TEXT NOT NULL DEFAULT ''",
+      ];
+      for (const sql of userCols) {
+        await client.execute(sql).catch(() => {});
+      }
     })();
   }
   await globalForDb.dbInitialized;

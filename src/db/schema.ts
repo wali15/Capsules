@@ -5,6 +5,13 @@ export const users = sqliteTable("users", {
   email: text("email").notNull().unique(),
   name: text("name").notNull(),
   passwordHash: text("password_hash").notNull(),
+  role: text("role").notNull().default("user"),
+  status: text("status").notNull().default("active"),
+  totpSecretEnc: text("totp_secret_enc").notNull().default(""),
+  totpEnabled: integer("totp_enabled").notNull().default(0),
+  recoveryCodesJson: text("recovery_codes_json").notNull().default("[]"),
+  inviteTokenHash: text("invite_token_hash").notNull().default(""),
+  inviteExpiresAt: text("invite_expires_at").notNull().default(""),
   createdAt: text("created_at").notNull(),
 });
 

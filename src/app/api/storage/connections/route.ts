@@ -24,6 +24,12 @@ export async function GET(req: Request) {
 
   const user = await getAuthenticatedUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (user.isDemo) {
+    return NextResponse.json(
+      { error: "Demo account cannot add external database connections." },
+      { status: 403 }
+    );
+  }
 
   await ensureDbReady();
   const connections = await db
@@ -49,6 +55,12 @@ export async function POST(req: Request) {
 
   const user = await getAuthenticatedUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (user.isDemo) {
+    return NextResponse.json(
+      { error: "Demo account cannot add external database connections." },
+      { status: 403 }
+    );
+  }
 
   await ensureDbReady();
   try {

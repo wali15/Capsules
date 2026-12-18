@@ -18,7 +18,7 @@ import {
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
-import { AuthView } from "./AuthView";
+import { AdminUsersPanel } from "./AdminUsersPanel";
 import { SecurityPanel } from "./SecurityPanel";
 import {
   ProvidersPanel,
@@ -28,6 +28,7 @@ import {
   WorkflowsPanel,
 } from "./PlatformPanels";
 import { BrandMark } from "./BrandMark";
+import { LandingPage } from "./LandingPage";
 import {
   CapsuleEditor,
   type ContinuationLogRow,
@@ -52,6 +53,8 @@ interface UserInfo {
   id: string;
   email: string;
   name: string;
+  role?: string;
+  isDemo?: boolean;
 }
 
 interface ProjectSummary {
@@ -75,7 +78,8 @@ type ActiveView =
   | "usage"
   | "storage"
   | "security"
-  | "workflows";
+  | "workflows"
+  | "admin";
 
 interface DashboardAppProps {
   initialUser: UserInfo | null;
@@ -193,16 +197,7 @@ export function DashboardApp({
   }
 
   if (!user) {
-    return (
-      <AuthView
-        databaseInfo={databaseInfo}
-        onAuthenticated={async () => {
-          const meRes = await fetch("/api/auth/me");
-          const meData = await meRes.json();
-          if (meData.user) setUser(meData.user);
-        }}
-      />
-    );
+    return <LandingPage />;
   }
 
   const totalAuthoritative = capsules.filter((c) => c.isAuthoritative).length;
@@ -375,6 +370,20 @@ export function DashboardApp({
               <Layers className="w-3.5 h-3.5" />
               Workflows
             </button>
+            {user.role === "admin" && !user.isDemo && (
+              <button
+                type="button"
+                onClick={() => setActiveView("admin")}
+                className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded font-medium cursor-pointer ${
+                  activeView === "admin"
+                    ? "bg-slate-100 text-slate-900"
+                    : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                }`}
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                Admin Users
+              </button>
+            )}
           </nav>
 
           {/* Projects filter */}
@@ -697,6 +706,7 @@ export function DashboardApp({
         {activeView === "storage" && <StoragePanel />}
         {activeView === "security" && <SecurityPanel onAccountDeleted={handleLogout} />}
         {activeView === "workflows" && <WorkflowsPanel />}
+        {activeView === "admin" && user.role === "admin" && !user.isDemo && <AdminUsersPanel />}
       </main>
     </div>
   );

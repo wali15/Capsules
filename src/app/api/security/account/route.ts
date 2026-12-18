@@ -11,6 +11,9 @@ export async function DELETE(req: Request) {
 
   const user = await getAuthenticatedUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (user.isDemo) {
+    return NextResponse.json({ error: "Demo account cannot be deleted." }, { status: 403 });
+  }
 
   await ensureDbReady();
   // Foreign key ON DELETE CASCADE removes api_tokens, projects, capsules, continuation_logs, skills, usage_events, audit_logs

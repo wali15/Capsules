@@ -53,8 +53,14 @@ export function signSessionToken(userId: string): string {
 export function verifySessionToken(token: string): { uid: string } | null {
   const [payload, sig] = token.split(".");
   if (!payload || !sig) return null;
+  let secret: string;
+  try {
+    secret = getSessionSecret();
+  } catch {
+    return null;
+  }
   const expectedSig = crypto
-    .createHmac("sha256", getSessionSecret())
+    .createHmac("sha256", secret)
     .update(payload)
     .digest("base64url");
   const sigBuf = Buffer.from(sig);
@@ -107,6 +113,10 @@ export interface AuthUser {
   id: string;
   email: string;
   name: string;
+  role: string;
+  status: string;
+  totpEnabled: boolean;
+  isDemo: boolean;
 }
 
 export async function getAuthenticatedUser(req?: Request): Promise<AuthUser | null> {
@@ -125,13 +135,16 @@ export async function getAuthenticatedUser(req?: Request): Promise<AuthUser | nu
             userId: users.id,
             email: users.email,
             name: users.name,
+            role: users.role,
+            status: users.status,
+            totpEnabled: users.totpEnabled,
           })
           .from(apiTokens)
           .innerJoin(users, eq(apiTokens.userId, users.id))
           .where(eq(apiTokens.tokenHash, tokenHash))
           .limit(1);
 
-        if (rows[0]) {
+        if (rows[0] && rows[0].status !== "suspended") {
           await db
             .update(apiTokens)
             .set({ lastUsedAt: new Date().toISOString() })
@@ -140,6 +153,10 @@ export async function getAuthenticatedUser(req?: Request): Promise<AuthUser | nu
             id: rows[0].userId,
             email: rows[0].email,
             name: rows[0].name,
+            role: rows[0].role,
+            status: rows[0].status,
+            totpEnabled: Boolean(rows[0].totpEnabled),
+            isDemo: rows[0].email === "demo@capsules.local",
           };
         }
       }
@@ -147,18 +164,40 @@ export async function getAuthenticatedUser(req?: Request): Promise<AuthUser | nu
   }
 
   // 2. Check signed HTTP-only session cookie
-  const cookieStore = await cookies();
-  const sessionCookie = cookieStore.get(SESSION_COOKIE)?.value;
+  let sessionCookie: string | undefined;
+  try {
+    const cookieStore = await cookies();
+    sessionCookie = cookieStore.get(SESSION_COOKIE)?.value;
+  } catch {
+    return null;
+  }
   if (!sessionCookie) return null;
 
   const verified = verifySessionToken(sessionCookie);
   if (!verified) return null;
 
   const userRows = await db
-    .select({ id: users.id, email: users.email, name: users.name })
+    .select({
+      id: users.id,
+      email: users.email,
+      name: users.name,
+      role: users.role,
+      status: users.status,
+      totpEnabled: users.totpEnabled,
+    })
     .from(users)
     .where(eq(users.id, verified.uid))
     .limit(1);
 
-  return userRows[0] ?? null;
+  const u = userRows[0];
+  if (!u || u.status === "suspended") return null;
+  return {
+    id: u.id,
+    email: u.email,
+    name: u.name,
+    role: u.role,
+    status: u.status,
+    totpEnabled: Boolean(u.totpEnabled),
+    isDemo: u.email === "demo@capsules.local",
+  };
 }
