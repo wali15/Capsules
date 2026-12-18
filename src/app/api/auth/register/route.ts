@@ -11,7 +11,15 @@ import { RATE_LIMITS, checkRateLimit, rateLimitExceededResponse } from "@/lib/ra
 const registerSchema = z.object({
   email: z.string().email(),
   name: z.string().min(2).max(80),
-  password: z.string().min(8).max(128),
+  password: z
+    .string()
+    .min(10, "Password must be at least 10 characters.")
+    .max(128)
+    .regex(/[A-Z]/, "Password must include at least one uppercase letter.")
+    .regex(/[a-z]/, "Password must include at least one lowercase letter.")
+    .regex(/[0-9]/, "Password must include at least one number.")
+    .regex(/[^A-Za-z0-9]/, "Password must include at least one special character."),
+  registrationCode: z.string().optional(),
   seedSample: z.boolean().optional().default(true),
 });
 
@@ -19,9 +27,29 @@ export async function POST(req: Request) {
   const rl = checkRateLimit(req, RATE_LIMITS.auth);
   if (!rl.allowed) return rateLimitExceededResponse(rl, req);
 
+  if (process.env.CAPSULE_ALLOW_PUBLIC_REGISTRATION === "false") {
+    return NextResponse.json(
+      { error: "Public registration is disabled on this instance." },
+      { status: 403 }
+    );
+  }
+
   await ensureDbReady();
   try {
     const body = registerSchema.parse(await req.json());
+    const requiredCode = process.env.CAPSULE_REGISTRATION_CODE?.trim();
+    if (requiredCode) {
+      const provided = (body.registrationCode || "").trim();
+      const match =
+        provided.length === requiredCode.length &&
+        crypto.timingSafeEqual(Buffer.from(provided), Buffer.from(requiredCode));
+      if (!match) {
+        return NextResponse.json(
+          { error: "Invalid or missing registration invite code." },
+          { status: 403 }
+        );
+      }
+    }
     const normalizedEmail = body.email.trim().toLowerCase();
 
     const existing = await db
