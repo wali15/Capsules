@@ -36,6 +36,16 @@ export const db = drizzle(client, { schema });
 export async function ensureDbReady(): Promise<void> {
   if (!globalForDb.dbInitialized) {
     globalForDb.dbInitialized = (async () => {
+      if (url.startsWith("file:")) {
+        await client.execute("PRAGMA busy_timeout = 5000");
+        await client.execute("PRAGMA foreign_keys = ON");
+      }
+      try {
+        await client.execute("SELECT 1 FROM users LIMIT 1");
+        return;
+      } catch {
+        // Table does not exist yet; initialize schema below.
+      }
       const pragmaPrefix = url.startsWith("file:")
         ? "PRAGMA busy_timeout = 5000;\nPRAGMA foreign_keys = ON;\n"
         : "";
