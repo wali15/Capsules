@@ -107,11 +107,42 @@ export function parseSkillMarkdown(
   };
 }
 
+async function resolveDefaultBranch(owner: string, repo: string): Promise<string> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const res = await fetch(`https://api.github.com/repos/${owner}/${repo}`, {
+      signal: controller.signal,
+      redirect: "error",
+      headers: {
+        Accept: "application/vnd.github+json",
+        "User-Agent": "CAPSULE-Skill-Loader",
+      },
+    });
+    if (res.status === 404) {
+      throw new Error(`Repository not found or private: https://github.com/${owner}/${repo}`);
+    }
+    if (!res.ok) return "main";
+    const data = (await res.json()) as { default_branch?: string };
+    return data.default_branch || "main";
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function fetchAndInspectGitHubSkill(
   githubUrl: string
 ): Promise<LoadedGitHubSkill> {
   const totalStart = Date.now();
   const ref = parseGitHubSkillUrl(githubUrl);
+
+  const hasExplicitRef =
+    githubUrl.includes("/tree/") || githubUrl.includes("/blob/");
+  if (!hasExplicitRef) {
+    ref.ref = await resolveDefaultBranch(ref.owner, ref.repo);
+    const skillPath = ref.subdir ? `${ref.subdir}/SKILL.md` : "SKILL.md";
+    ref.rawUrl = `https://raw.githubusercontent.com/${ref.owner}/${ref.repo}/${ref.ref}/${skillPath}`;
+  }
 
   const fetchStart = Date.now();
   const controller = new AbortController();
@@ -124,6 +155,11 @@ export async function fetchAndInspectGitHubSkill(
       redirect: "error",
       headers: { Accept: "text/plain" },
     });
+    if (res.status === 404) {
+      throw new Error(
+        `SKILL.md not found at ${ref.rawUrl}. Verify the branch (${ref.ref}) or pass a specific skill subdirectory URL (e.g. ${ref.repoUrl}/tree/${ref.ref}/<skill-dir>).`
+      );
+    }
     if (!res.ok) {
       throw new Error(`GitHub returned HTTP ${res.status} for ${ref.rawUrl}`);
     }
