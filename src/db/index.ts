@@ -4,8 +4,8 @@ import { createClient, type Client } from "@libsql/client";
 import { drizzle } from "drizzle-orm/libsql";
 import * as schema from "./schema";
 
-const url = process.env.TURSO_DATABASE_URL || "file:./data/capsules.db";
-const authToken = process.env.TURSO_AUTH_TOKEN || undefined;
+const url = (process.env.TURSO_DATABASE_URL || "").trim() || "file:./data/capsules.db";
+const authToken = (process.env.TURSO_AUTH_TOKEN || "").trim() || undefined;
 
 if (url.startsWith("file:")) {
   const filePath = url.replace(/^file:/, "");
@@ -36,10 +36,11 @@ export const db = drizzle(client, { schema });
 export async function ensureDbReady(): Promise<void> {
   if (!globalForDb.dbInitialized) {
     globalForDb.dbInitialized = (async () => {
-      const pragmaPrefix = url.startsWith("file:") ? "PRAGMA busy_timeout = 5000;\n" : "";
+      const pragmaPrefix = url.startsWith("file:")
+        ? "PRAGMA busy_timeout = 5000;\nPRAGMA foreign_keys = ON;\n"
+        : "";
       await client.executeMultiple(`
-        ${pragmaPrefix}PRAGMA foreign_keys = ON;
-        CREATE TABLE IF NOT EXISTS users (
+        ${pragmaPrefix}CREATE TABLE IF NOT EXISTS users (
           id TEXT PRIMARY KEY NOT NULL,
           email TEXT NOT NULL UNIQUE,
           name TEXT NOT NULL,
